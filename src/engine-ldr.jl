@@ -663,6 +663,41 @@ function add_inflow!(m::JuMP.Model, stch::Naive; n_breakpoints = 0)
 end
 
 """
+    add_breakpoints_to_variable(m::JuMP.Model, variable_ref, breakpoints_count)
+
+Dado um modelo, uma variável registrada no modelo e um numero inteiro representando
+a quantidade de breakpoints desejada, adiciona os breakpoints em uma variavel de
+incerteza, atraves do metodo proprio do pacote LinearDecisionRules.
+
+Esse metodo e a forma antiga de adicionar breakpoints simples que este pacote
+utilizava, mas nao e mais recomendado por nao permitir a adicao de breakpoints
+em combinacao de variaveis de inflow (ler o docstring do metodo abaixo). Ele
+esta aqui apenas para documentar e avisar que esse detalhe de implementacao
+existe.
+"""
+# function add_breakpoints_to_variable(m::JuMP.Model, variable_ref, breakpoints_count)
+#     JuMP.set_attribute(variable_ref, BreakPoints(), breakpoints_count)
+# end
+
+"""
+    add_breakpoints_to_variable(m::JuMP.Model, variable_ref, breakpoints_count)
+
+Dado um modelo, uma variável registrada no modelo e um numero inteiro representando
+a quantidade de breakpoints desejada, adiciona os breakpoints em uma variavel de
+incerteza, atraves do metodo proprio do pacote LinearDecisionRules.
+
+Esse metodo usa o modulo Experimental, e esta sendo usado para que os breakpoints
+adicionados sejam compativeis com breakpoints na combinacao affine de variaveis
+de influencia. Isto e, da forma como esta definido abaixo, o LinearDecisionRules
+nos permite adicionar breakpoints na combinacao das influencias, o que nao e
+possivel se usassemos o outro metodo para adicionar breakpoints simples definido
+acima.
+"""
+function add_breakpoints_to_variable(m::JuMP.Model, variable_ref, breakpoints_count)
+    LinearDecisionRules.Experimental.set_breakpoints(m, variable_ref, breakpoints_count)
+end
+
+"""
     add_uncertain_inflow!(m::LDRModel, stage::Int, dist::UnivariateDistribution; n_breakpoints = 0)
 
 Declara a afluencia incerta escalar do estagio `stage` como variavel `INFLOW_stage` com o
@@ -681,7 +716,7 @@ function add_uncertain_inflow!(m::JuMP.Model, stage::Int, dist::UnivariateDistri
     set_stage(m[varname], stage)
 
     if n_breakpoints > 0
-        JuMP.set_attribute(m[varname], BreakPoints(), n_breakpoints)
+        add_breakpoints_to_variable(m, m[varname], n_breakpoints)
     end
 
     return nothing
@@ -704,7 +739,7 @@ function add_uncertain_inflow!(m::JuMP.Model, stage::Int, dist::ProductDistribut
     set_stage.(m[varname], stage)
     if n_breakpoints > 0
         for x in m[varname]
-            JuMP.set_attribute(x, BreakPoints(), n_breakpoints)
+            add_breakpoints_to_variable(m, x, n_breakpoints)
         end
     end
     return nothing
@@ -733,7 +768,7 @@ function add_uncertain_inflow!(m::JuMP.Model, stage::Int, dist::MultivariateNorm
 
     if n_breakpoints > 0
         for n in 1:size
-            JuMP.set_attribute(m[varname][n], BreakPoints(), n_breakpoints)
+            add_breakpoints_to_variable(m, m[varname][n], n_breakpoints)
         end
     end
 
