@@ -13,6 +13,10 @@ LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 LinearDecisionRules = "ee4db4e3-7eec-47e5-9935-9699b02754f6"
 SDDPlab = "5c1c4b2a-157d-4661-af07-65cbafd6173d"
 
+[sources]
+LinearDecisionRules = {rev = "rewrite", url = "https://github.com/bfpc/LinearDecisionRules.jl.git"}
+SDDPlab = {rev = "abstract-engine", url = "https://github.com/rjmalves/sddp-lab.git"}
+
 [compat]
 Copulas = "0.1.41"
 Distributions = "0.25.130"
@@ -20,7 +24,7 @@ GLPK = "1.2.1"
 HiGHS = "1.24.1"
 JuMP = "1.31.2"
 LinearAlgebra = "1.12.0"
-LinearDecisionRules = "0.3.0"
+LinearDecisionRules = "0.4.0"
 SDDPlab = "2.0.0"
 julia = "1.10.10"
 

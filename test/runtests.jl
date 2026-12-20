@@ -97,7 +97,7 @@ const EXPECTED_STAGES = Dict("hydrotoy2" => 2, "hydrotoy3" => 3)
                 m = build_model(joinpath(DATA, study), HiGHS.Optimizer; n_breakpoints = n)
 
                 # estrutura (deve passar)
-                @test m isa LinearDecisionRules.LDRModel
+                @test m isa JuMP.Model
                 ns = EXPECTED_STAGES[study]
                 @test size(m[STORED_VOLUME]) == (1, ns)
                 @test size(m[THERMAL_GENERATION]) == (3, ns)
@@ -106,9 +106,9 @@ const EXPECTED_STAGES = Dict("hydrotoy2" => 2, "hydrotoy3" => 3)
                 @test fix_value(m[:INFLOW_1]) ≈ 60.0
 
                 # objetivo/bound vs golden do CasosLDR
-                LinearDecisionRules.optimize!(m)
-                obj = LinearDecisionRules.objective_value(m)
-                bound = LinearDecisionRules.objective_value(m; dual = true)
+                optimize!(m)
+                obj = objective_value(m)
+                bound = objective_bound(m)
                 @test isapprox(obj, obj_golden; rtol = 1e-4)
                 # o dual do hydrotoy3 bate exato em n=0 mas diverge ~0.2% para n>=1 (residual do
                 # LDR dual com dois estagios estocasticos, a investigar) -> so esses ficam broken

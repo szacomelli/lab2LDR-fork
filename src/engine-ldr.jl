@@ -29,7 +29,7 @@ Fluxo:
 Atualmente apenas o caso com uma unica usina hidreletrica esta funcional; os demais caminhos
 (multiplas hidros, linhas de intercambio) ainda nao estao operacionais.
 """
-function build_model(path::String, optimizer; n_breakpoints = 0)::LDRModel
+function build_model(path::String, optimizer; n_breakpoints = 0)::JuMP.Model
     cuts = EndCuts(path)
     study = read_study(path)
     do_truncation!(path, study)
@@ -80,10 +80,10 @@ LinearDecisionRules, associando cada coluna (ultima dimensao do container) ao se
 O `Stage` informa ao LDR em que estagio cada decisao e tomada, o que define quais variaveis
 sao nao-antecipativas (estagio 1) e quais podem adaptar-se afimente a incerteza revelada.
 """
-function set_stage_attribute!(m::LDRModel, v::Symbol, num_stages::Int)
+function set_stage_attribute!(m::JuMP.Model, v::Symbol, num_stages::Int)
     cart_indexes = build_cartesian_indexes(m[v])
     for s in 1:num_stages
-        set_attribute.(m[v][cart_indexes, s], [Stage(s)])
+        set_stage.(m[v][cart_indexes, s], s)
     end
 end
 
@@ -93,11 +93,11 @@ end
 Aplica [`set_stage_attribute!`](@ref) a cada chave de variavel em `vs`, marcando o atributo
 `Stage` para varios grupos de variaveis de uma vez.
 """
-function set_stage_attribute!(m::LDRModel, vs::Vector{Symbol}, num_stages::Int)
+function set_stage_attribute!(m::JuMP.Model, vs::Vector{Symbol}, num_stages::Int)
     for v in vs
         cart_indexes = build_cartesian_indexes(m[v])
         for s in 1:num_stages
-            set_attribute.(m[v][cart_indexes, s], [Stage(s)])
+            set_stage.(m[v][cart_indexes, s], s)
         end
     end
 end
@@ -111,7 +111,7 @@ Adiciona ao modelo as variaveis associadas aos barramentos: a carga (`LOAD`) e o
 atendimento (`DEFICIT`, restrito a valores nao-negativos), indexadas por barra e estagio, e
 registra o atributo de estagio de ambas.
 """
-function add_system_elements!(m::LDRModel, ses::Buses, num_stages::Int)
+function add_system_elements!(m::JuMP.Model, ses::Buses, num_stages::Int)
     num_buses = length(ses)
 
     m[LOAD] = JuMP.@variable(m, [1:num_buses, 1:num_stages], base_name = String(LOAD))
@@ -138,7 +138,7 @@ limitadas pela capacidade de cada linha, e define a expressao de intercambio liq
     `set_stage_attribute!`) e inalcancavel e a variavel `num_blocks` nao esta definida neste
     escopo. Mantido como esqueleto ate que o suporte a linhas seja implementado.
 """
-function add_system_elements!(m::LDRModel, ses::Lines, num_stages::Int)
+function add_system_elements!(m::JuMP.Model, ses::Lines, num_stages::Int)
     num_lines = length(ses)
 
     m[DIRECT_EXCHANGE] = JuMP.@variable(
@@ -175,7 +175,7 @@ Adiciona as variaveis de geracao termica (`THERMAL_GENERATION`), limitadas pelos
 minimo e maximo de cada usina, a expressao de custo de geracao (`THERMAL_GENERATION_COST`) e
 o atributo de estagio.
 """
-function add_system_elements!(m::LDRModel, ses::Thermals, num_stages::Int)
+function add_system_elements!(m::JuMP.Model, ses::Thermals, num_stages::Int)
     num_thermals = length(ses)
     m[THERMAL_GENERATION] = JuMP.@variable(
         m, [1:num_thermals, 1:num_stages], base_name = String(THERMAL_GENERATION)
@@ -206,7 +206,7 @@ defluente total (`OUTFLOW = TURBINED_FLOW + SPILLAGE`) e de geracao hidraulica
 (`HYDRO_GENERATION = produtividade * TURBINED_FLOW`), e registra o atributo de estagio das
 variaveis de decisao.
 """
-function add_system_elements!(m::LDRModel, ses::Hydros, num_stages::Int)
+function add_system_elements!(m::JuMP.Model, ses::Hydros, num_stages::Int)
     num_hydros = length(ses)
 
     m[STORED_VOLUME] = JuMP.@variable(
@@ -265,7 +265,7 @@ Conveniencia que adiciona ao modelo, em ordem, todos os grupos de elementos do s
 (barras, linhas, termicas e hidros) delegando aos metodos especializados de
 [`add_system_elements!`](@ref).
 """
-function add_system_elements!(m::LDRModel, ses::SystemData, num_stages::Int)
+function add_system_elements!(m::JuMP.Model, ses::SystemData, num_stages::Int)
     add_system_elements!(m, get_buses(ses), num_stages)
     add_system_elements!(m, get_lines(ses), num_stages)
     add_system_elements!(m, get_thermals(ses), num_stages)
@@ -290,7 +290,7 @@ O ramo `num_hydros == 1` trata a afluencia como escalar (exigencia do LinearDeci
 incerteza univariada); o ramo com multiplas usinas usa afluencias vetoriais e ainda nao esta
 operacional.
 """
-function add_hydro_balance!(m::LDRModel, hydros::Hydros, stch::Naive)
+function add_hydro_balance!(m::JuMP.Model, hydros::Hydros, stch::Naive)
     num_hydros = length(hydros)
     num_stages = size(stch, 2)
 
@@ -336,7 +336,7 @@ Adiciona a restricao de atendimento a carga (`LOAD_BALANCE`) por barra e estagio
 geracao hidraulica e termica conectada a barra, do intercambio liquido que chega/sai e do
 deficit deve igualar a carga daquela barra e estagio (`get_load`).
 """
-function add_load_balance!(m::LDRModel, files::Vector{InputModule}, num_stages::Int)
+function add_load_balance!(m::JuMP.Model, files::Vector{InputModule}, num_stages::Int)
     system = get_system(files)
     hydros_entities = get_hydros_entities(system)
     thermals_entities = get_thermals_entities(system)
@@ -636,7 +636,7 @@ Cada estagio possui sua propria variavel `INFLOW_s` (escalar quando ha uma unica
 caso contrario), pois nao ha como declarar uma unica variavel matricial associando cada coluna a
 um conjunto de incerteza distinto.
 """
-function add_inflow!(m::LDRModel, stch::Naive; n_breakpoints = 0)
+function add_inflow!(m::JuMP.Model, stch::Naive; n_breakpoints = 0)
     num_hydros, num_stages = size(stch)
 
     ldr_dists = stch2ldruncertainty(stch)
@@ -667,15 +667,16 @@ Declara a afluencia incerta escalar do estagio `stage` como variavel `INFLOW_sta
 conjunto `Uncertainty(distribution = dist)`. Quando `n_breakpoints > 0`, atribui pontos de
 quebra (`BreakPoints`) para que a regra de decisao associada seja aproximada por partes.
 """
-function add_uncertain_inflow!(m::LDRModel, stage::Int, dist::UnivariateDistribution;
+function add_uncertain_inflow!(m::JuMP.Model, stage::Int, dist::UnivariateDistribution;
     n_breakpoints = 0)
 
     varname = Symbol("INFLOW_" * string(stage))
     m[varname] = JuMP.@variable(
         m,
         base_name = String(varname),
-        set = Uncertainty(; distribution = dist)
+        set = Uncertainty(dist)
     )
+    set_stage(m[varname], stage)
 
     if n_breakpoints > 0
         JuMP.set_attribute(m[varname], BreakPoints(), n_breakpoints)
@@ -691,24 +692,19 @@ Declara a afluencia incerta vetorial (afluencias independentes) do estagio `stag
 de variaveis `INFLOW_stage` sob o conjunto `Uncertainty`, opcionalmente com pontos de quebra por
 componente.
 """
-function add_uncertain_inflow!(m::LDRModel, stage::Int, dist::ProductDistribution;
+function add_uncertain_inflow!(m::JuMP.Model, stage::Int, dist::ProductDistribution;
     n_breakpoints = 0)
-
-    size = length(dist)
     varname = Symbol("INFLOW_" * string(stage))
-    m[varname] = JuMP.@variable(
-        m,
-        [1:size],
-        base_name = String(varname),
-        set = Uncertainty(; distribution = dist)
-    )
-
+    m[varname] = [
+        JuMP.@variable(m, base_name = "$(varname)[$n]", set = Uncertainty(d))
+        for (n, d) in enumerate(dist.dists)   # field name: check your Distributions version
+    ]
+    set_stage.(m[varname], stage)
     if n_breakpoints > 0
-        for n in 1:size
-            JuMP.set_attribute(m[varname][n], BreakPoints(), n_breakpoints)
+        for x in m[varname]
+            JuMP.set_attribute(x, BreakPoints(), n_breakpoints)
         end
     end
-
     return nothing
 end
 
@@ -720,17 +716,18 @@ e envolvida em uma `ConfidenceMvNormal` de nivel `alpha` — que a restringe ao 
 confianca, garantindo suporte finito exigido pelo `Uncertainty` — antes de declarar o vetor de
 variaveis, opcionalmente com pontos de quebra por componente.
 """
-function add_uncertain_inflow!(m::LDRModel, stage::Int, dist::MultivariateNormal;
+function add_uncertain_inflow!(m::JuMP.Model, stage::Int, dist::MultivariateNormal;
     n_breakpoints = 0, alpha = .95)
     size = length(dist)
-    dist = LinearDecisionRules.ConfidenceMvNormal(dist.μ, dist.Σ, alpha)
+    dist = LinearDecisionRules.ConfidenceMvNormal(dist.μ, dist.Σ, alpha, support = :boxes)
     varname = Symbol("INFLOW_" * string(stage))
     m[varname] = JuMP.@variable(
         m,
         [1:size],
         base_name = String(varname),
-        set = Uncertainty(; distribution = dist)
+        set = Uncertainty(dist)
     )
+    set_stage.(m[varname], stage)
 
     if n_breakpoints > 0
         for n in 1:size
@@ -754,11 +751,13 @@ minoram em funcao do volume armazenado no ultimo estagio:
 Representa a funcao de custo futuro (condicao de contorno terminal) descrita por `cuts`. A
 variavel `theta` e depois somada a funcao objetivo por [`add_objective!`](@ref).
 """
-function add_endcuts!(m::LDRModel, cuts::EndCuts)
+function add_endcuts!(m::JuMP.Model, cuts::EndCuts)
     n_cuts = cuts.n_cuts
+    last_stage = size(m[STORED_VOLUME], 2)
 
     m[:theta] = JuMP.@variable(m, base_name = "theta")
     JuMP.set_lower_bound(m[:theta], 0.0)
+    set_stage(m[:theta], last_stage)
 
     JuMP.@constraint(
         m, [k in 1:n_cuts],
@@ -775,7 +774,7 @@ Define a funcao objetivo de minimizacao do custo total ao longo de todos os esta
 custo de geracao termica, a penalidade de deficit, as penalidades de intercambio direto e
 reverso e a penalidade de vertimento.
 """
-function add_objective!(m::LDRModel, s::SystemData, stch::Naive)
+function add_objective!(m::JuMP.Model, s::SystemData, stch::Naive)
     hydros = get_hydros_entities(s)
     buses = get_buses_entities(s)
     lines = get_lines_entities(s)
