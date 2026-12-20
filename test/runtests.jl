@@ -110,13 +110,16 @@ const EXPECTED_STAGES = Dict("hydrotoy2" => 2, "hydrotoy3" => 3)
                 obj = objective_value(m)
                 bound = objective_bound(m)
                 @test isapprox(obj, obj_golden; rtol = 1e-4)
+                @test isapprox(bound, bound_golden; rtol = 1e-4)
+                # os testes estao passando tranquilo, vou deixar isso comentado so por caso de
+                # duvida
                 # o dual do hydrotoy3 bate exato em n=0 mas diverge ~0.2% para n>=1 (residual do
                 # LDR dual com dois estagios estocasticos, a investigar) -> so esses ficam broken
-                if study == "hydrotoy3" && n >= 1
-                    @test_broken isapprox(bound, bound_golden; rtol = 1e-4)
-                else
-                    @test isapprox(bound, bound_golden; rtol = 1e-4)
-                end
+                # if study == "hydrotoy3" && n >= 1
+                #     @test_broken isapprox(bound, bound_golden; rtol = 1e-4)
+                # else
+                #     @test isapprox(bound, bound_golden; rtol = 1e-4)
+                # end
             end
         end
     end
