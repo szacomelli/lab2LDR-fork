@@ -647,9 +647,11 @@ function add_inflow!(m::JuMP.Model, stch::Naive; n_breakpoints = 0)
     # Em funcao disso, estagio precisa ter a propria variavel de inflow
     if num_hydros == 1
         m[:INFLOW_1] = JuMP.@variable(m, base_name = "INFLOW_1")
+        set_stage(m[:INFLOW_1], 1)
         JuMP.fix(m[:INFLOW_1], stage_1[1])
     else
         m[:INFLOW_1] = JuMP.@variable(m, [1:num_hydros], base_name = "INFLOW_1")
+        set_stage.(m[:INFLOW_1], 1)
         for n in 1:num_hydros
             JuMP.fix(m[:INFLOW_1][n], stage_1[n])
         end
